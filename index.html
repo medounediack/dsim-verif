@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Vérification de document — DSIM</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; background: #FBFAF8; color: #1F2937; margin: 0; padding: 24px 16px; display: flex; justify-content: center; }
+  .card { max-width: 440px; width: 100%; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow: hidden; }
+  .banner { padding: 20px 24px; color: #fff; font-weight: 600; font-size: 17px; }
+  .banner.ok   { background: #16803D; }
+  .banner.fail { background: #DC2626; }
+  .content { padding: 20px 24px 26px; }
+  .row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid #F0EAE1; font-size: 14.5px; }
+  .row:last-child { border-bottom: none; }
+  .lbl { color: #8A8175; }
+  .val { font-weight: 600; text-align: right; }
+  .foot { margin-top: 18px; font-size: 12px; color: #8A8175; text-align: center; line-height: 1.5; }
+  .brand { text-align: center; margin-top: 10px; font-size: 11px; color: #BCAD9C; }
+  .muted { color: #8A8175; text-align: center; padding: 30px 24px; }
+</style>
+</head>
+<body>
+  <div class="card" id="card"><div class="muted">Chargement…</div></div>
+<script>
+(async () => {
+  const id = new URLSearchParams(location.search).get("id") || ""
+  const card = document.getElementById("card")
+  const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  const fail = (msg) => {
+    card.innerHTML = '<div class="banner fail">⚠ Document non reconnu</div>' +
+      '<div class="content"><p>' + esc(msg) + '</p>' +
+      '<div class="foot">Comparez les informations de ce document avec l\'agence émettrice avant toute décision.</div></div>'
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return fail("Le code scanné ne correspond à aucun document DSIM valide.")
+  }
+  try {
+    const r = await fetch("https://jlkqnzvlzpmegzirauxf.supabase.co/functions/v1/verifier-document?id=" + encodeURIComponent(id))
+    const d = await r.json()
+    if (!d.trouve) return fail("Aucun document DSIM ne correspond à ce code. Ce document est peut-être falsifié, ou le code a été altéré.")
+    const libelle = { quittance: "Quittance de loyer" }
+    const typeLabel = libelle[d.type_document] || d.type_document
+    const res = d.resume || {}
+    const champs = []
+    if (res.agence_nom)    champs.push(["Agence émettrice", res.agence_nom])
+    if (res.locataire)     champs.push(["Locataire", res.locataire])
+    if (res.mois)          champs.push(["Mois concerné", res.mois])
+    if (res.montant_paye)  champs.push(["Montant payé", Number(res.montant_paye).toLocaleString("fr-FR") + " CFA"])
+    if (res.date_paiement) champs.push(["Date de paiement", res.date_paiement])
+    if (d.num_document)    champs.push(["N° de document", d.num_document])
+    card.innerHTML = '<div class="banner ok">✓ Document authentique — ' + esc(typeLabel) + '</div>' +
+      '<div class="content">' +
+      champs.map(([k,v]) => '<div class="row"><span class="lbl">' + esc(k) + '</span><span class="val">' + esc(v) + '</span></div>').join("") +
+      '<div class="foot">Ce document a bien été généré par DSIM. Vérifiez que CHAQUE valeur ci-dessus correspond exactement au document papier présenté — tout écart indique une falsification.</div>' +
+      '<div class="brand">DSIM — généré par AMCO Services</div></div>'
+  } catch (e) {
+    fail("Connexion impossible pour le moment. Réessayez dans un instant.")
+  }
+})()
+</script>
+</body>
+</html>
